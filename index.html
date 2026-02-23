@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Termux Pro OS</title>
+
+<style>
+body{
+    margin:0;
+    background:#000000;
+    color:#cccccc;
+    font-family:monospace;
+    font-size:14px;
+}
+
+#terminal{
+    padding:10px;
+    height:100vh;
+    overflow-y:auto;
+}
+
+.line{
+    display:flex;
+}
+
+.prompt{
+    color:#00ff00;
+}
+
+input{
+    background:#000;
+    border:none;
+    color:#cccccc;
+    font-family:monospace;
+    font-size:14px;
+    outline:none;
+    width:100%;
+}
+</style>
+</head>
+<body>
+
+<div id="terminal"></div>
+
+<script>
+
+/* ===== LOAD SYSTEM ===== */
+let fs = JSON.parse(localStorage.getItem("fs")) || {
+    bin:{},
+    usr:{bin:{}},
+    etc:{},
+    home:{user:{}},
+    root:{}
+};
+
+let installedPackages = JSON.parse(localStorage.getItem("pkgs")) || ["bash"];
+let currentPath = JSON.parse(localStorage.getItem("path")) || ["home","user"];
+let isRoot = JSON.parse(localStorage.getItem("root")) || false;
+
+let history=[];
+let historyIndex=0;
+
+const terminal=document.getElementById("terminal");
+
+function saveSystem(){
+    localStorage.setItem("fs",JSON.stringify(fs));
+    localStorage.setItem("pkgs",JSON.stringify(installedPackages));
+    localStorage.setItem("path",JSON.stringify(currentPath));
+    localStorage.setItem("root",JSON.stringify(isRoot));
+}
+
+function getDir(){
+    let dir=fs;
+    for(let p of currentPath){
+        dir=dir[p];
+    }
+    return dir;
+}
+
+function print(text){
+    const div=document.createElement("div");
+    div.textContent=text;
+    terminal.appendChild(div);
+    terminal.scrollTop=terminal.scrollHeight;
+}
+
+function promptText(){
+    return (isRoot?"root":"u0_a123")+"@localhost:/"+currentPath.join("/")+"$ ";
+}
+
+function createInput(){
+    const line=document.createElement("div");
+    line.className="line";
+
+    const prompt=document.createElement("span");
+    prompt.className="prompt";
+    prompt.textContent=promptText();
+
+    const input=document.createElement("input");
+
+    line.appendChild(prompt);
+    line.appendChild(input);
+    terminal.appendChild(line);
+    input.focus();
+
+    input.addEventListener("keydown",function(e){
+
+        if(e.key==="Enter"){
+            const cmd=input.value.trim();
+            history.push(cmd);
+            historyIndex=history.length;
+            input.disabled=true;
+            runCommand(cmd);
+            createInput();
+        }
+
+        if(e.key==="ArrowUp"){
+            if(historyIndex>0){
+                historyIndex--;
+                input.value=history[historyIndex];
+            }
+        }
+
+        if(e.key==="ArrowDown"){
+            if(historyIndex<history.length-1){
+                historyIndex++;
+                input.value=history[historyIndex];
+            }
+        }
+
+    });
+}
+
+function randomIP(){
+    return "192.168."+Math.floor(Math.random()*255)+"."+Math.floor(Math.random()*255);
+}
+
+function runCommand(cmd){
+
+    const args=cmd.split(" ");
+    const command=args[0];
+
+    switch(command){
+
+        case "ls":
+            Object.keys(getDir()).forEach(item=>print(item));
+            break;
+
+        case "cd":
+            if(args[1]===".."){
+                if(currentPath.length>0) currentPath.pop();
+            }else if(getDir()[args[1]]){
+                currentPath.push(args[1]);
+            }else{
+                print("No such directory");
+            }
+            saveSystem();
+            break;
+
+        case "mkdir":
+            if(args[1]){
+                getDir()[args[1]]={};
+                saveSystem();
+            }
+            break;
+
+        case "touch":
+            if(args[1]){
+                getDir()[args[1]]="file";
+                saveSystem();
+            }
+            break;
+
+        case "sudo":
+            if(args[1]==="su"){
+                isRoot=true;
+                currentPath=["root"];
+                print("Switched to root.");
+                saveSystem();
+            }
+            break;
+
+        case "whoami":
+            print(isRoot?"root":"u0_a123");
+            break;
+
+        case "apt":
+            if(args[1]==="update"){
+                print("Reading package lists... Done");
+                print("All packages are up to date.");
+            }
+
+            if(args[1]==="install"){
+                const pkg=args[2];
+                if(!pkg){
+                    print("Specify package name.");
+                    break;
+                }
+
+                if(installedPackages.includes(pkg)){
+                    print(pkg+" already installed.");
+                }else{
+                    print("Installing "+pkg+" ...");
+                    setTimeout(()=>{
+                        installedPackages.push(pkg);
+                        saveSystem();
+                        print(pkg+" installed successfully.");
+                    },1000);
+                }
+            }
+            break;
+
+        case "installed":
+            installedPackages.forEach(p=>print(p));
+            break;
+
+        case "server":
+            print("Starting server...");
+            setTimeout(()=>{
+                print("Server running at http://"+randomIP()+":8080");
+            },800);
+            break;
+
+        case "neofetch":
+            print("u0_a123@localhost");
+            print("-------------------");
+            print("OS: Termux Pro OS");
+            print("Kernel: Linux Fake 6.0");
+            print("Shell: bash");
+            print("Packages: "+installedPackages.length);
+            break;
+
+        case "clear":
+            terminal.innerHTML="";
+            break;
+
+        case "help":
+            print("Commands:");
+            print("ls cd pwd mkdir touch");
+            print("apt update | apt install <pkg>");
+            print("sudo su | whoami");
+            print("server | installed | neofetch | clear");
+            break;
+
+        case "":
+            break;
+
+        default:
+            print("Command not found: "+command);
+    }
+}
+
+print("Termux Pro OS 8.0");
+print("Type help to see commands.");
+createInput();
+
+</script>
+</body>
+</html>
